@@ -1,0 +1,37 @@
+# Data (too large for git)
+data/raw/
+data/interim/
+data/processed/
+*.tsv
+*.tsv.gz
+
+# Keep external gene sets
+!data/external/
+
+# Model objects (large binary files)
+results/models/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+
+# Environment
+.env
+.venv/
+venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
