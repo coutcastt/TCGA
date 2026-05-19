@@ -4,7 +4,6 @@ TCGA-BRCA Survival Prediction Dashboard
 Interactive Streamlit dashboard for exploring survival model results.
 """
 import os
-import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -25,22 +24,28 @@ st.set_page_config(
 
 @st.cache_data
 def load_data():
-    comparison = pd.read_csv(os.path.join(TABLES, "final_model_comparison.csv"), index_col=0)
-    pathway_coef = pd.read_csv(os.path.join(TABLES, "pathway_cox_coefficients.csv"), index_col=0)
-    gene_coef = pd.read_csv(os.path.join(TABLES, "gene_cox_coefficients.csv"), index_col=0)
-    rsf_path_imp = pd.read_csv(os.path.join(TABLES, "rsf_pathway_importance.csv"), index_col=0)
-    rsf_gene_imp = pd.read_csv(os.path.join(TABLES, "rsf_gene_importance.csv"), index_col=0)
-    clinical = pd.read_csv(os.path.join(DATA, "cohort_clinical_modeling.csv"))
-    pathway_features = pd.read_csv(os.path.join(DATA, "cohort_pathway_features.csv"), index_col=0)
-    return {
-        "comparison": comparison,
-        "pathway_coef": pathway_coef,
-        "gene_coef": gene_coef,
-        "rsf_path_imp": rsf_path_imp,
-        "rsf_gene_imp": rsf_gene_imp,
-        "clinical": clinical,
-        "pathway_features": pathway_features,
+    required_files = {
+        "comparison": (os.path.join(TABLES, "final_model_comparison.csv"), "csv"),
+        "pathway_coef": (os.path.join(TABLES, "pathway_cox_coefficients.csv"), "csv"),
+        "gene_coef": (os.path.join(TABLES, "gene_cox_coefficients.csv"), "csv"),
+        "rsf_path_imp": (os.path.join(TABLES, "rsf_pathway_importance.csv"), "csv"),
+        "rsf_gene_imp": (os.path.join(TABLES, "rsf_gene_importance.csv"), "csv"),
+        "clinical": (os.path.join(DATA, "cohort_clinical_modeling.csv"), "csv"),
+        "pathway_features": (os.path.join(DATA, "cohort_pathway_features.parquet"), "parquet"),
     }
+    missing = [name for name, (path, _) in required_files.items() if not os.path.exists(path)]
+    if missing:
+        st.error(f"Missing required data files: {', '.join(missing)}. Run the pipeline first.")
+        st.stop()
+    result = {}
+    for name, (path, fmt) in required_files.items():
+        if fmt == "parquet":
+            result[name] = pd.read_parquet(path)
+        elif name == "clinical":
+            result[name] = pd.read_csv(path)
+        else:
+            result[name] = pd.read_csv(path, index_col=0)
+    return result
 
 
 data = load_data()
@@ -473,13 +478,20 @@ elif page == "Pathway Explorer":
         format_func=lambda x: display_map[x],
     )
 
+    clin_idx = clin.set_index("submitter_id")
+    aligned = clin_idx.reindex(pathway_df.index)
+    missing_count = aligned["event_os"].isna().sum()
+    if missing_count:
+        st.warning(f"{missing_count} pathway rows have no matching clinical row and were dropped.")
+    aligned = aligned.dropna(subset=["event_os", "os_time"])
+
     merged = pd.DataFrame({
-        "pathway_score": pathway_df[selected],
-        "vital_status": clin.set_index("submitter_id").loc[pathway_df.index, "vital_status"].values,
-        "event_os": clin.set_index("submitter_id").loc[pathway_df.index, "event_os"].values,
-        "os_time": clin.set_index("submitter_id").loc[pathway_df.index, "os_time"].values,
-        "age": clin.set_index("submitter_id").loc[pathway_df.index, "age_at_diagnosis_years"].values,
-        "stage": clin.set_index("submitter_id").loc[pathway_df.index, "stage_numeric"].values,
+        "pathway_score": pathway_df.loc[aligned.index, selected].values,
+        "vital_status": aligned["vital_status"].values,
+        "event_os": aligned["event_os"].values,
+        "os_time": aligned["os_time"].values,
+        "age": aligned["age_at_diagnosis_years"].values,
+        "stage": aligned["stage_numeric"].values,
     })
 
     col1, col2 = st.columns(2)
