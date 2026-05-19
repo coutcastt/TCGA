@@ -172,6 +172,7 @@ best_alpha_path = alphas_path[0]
 
 for alpha in alphas_path:
     fold_scores = []
+    n_expected_folds = skf.get_n_splits()
     for tr, va in skf.split(X_cp_train_sc, clin.iloc[train_idx]['event_os'].values):
         try:
             sc_inner = StandardScaler()
@@ -185,9 +186,9 @@ for alpha in alphas_path:
             pred = model.predict(X_va)
             c = evaluate_cindex(y_train[va], pred)
             fold_scores.append(c)
-        except Exception:
-            pass
-    if fold_scores and np.mean(fold_scores) > best_cv_path:
+        except Exception as e:
+            print(f"  Pathway Cox CV fold failed (alpha={alpha:.4f}): {e}")
+    if len(fold_scores) == n_expected_folds and np.mean(fold_scores) > best_cv_path:
         best_cv_path = np.mean(fold_scores)
         best_alpha_path = alpha
 
@@ -247,16 +248,18 @@ for fold_i, (tr, va) in enumerate(skf.split(X_clin_gene_train, clin.iloc[train_i
             try:
                 c = evaluate_cindex(y_train[va], pred)
                 alpha_fold_scores[float(a)].append(c)
-            except Exception:
-                pass
+            except Exception as e:
+                print(f"    Alpha {a:.4f} eval failed: {e}")
         print("done")
     except Exception as e:
         print(f"failed: {e}")
 
+n_gene_folds = skf.get_n_splits()
 best_cv_gene = -1
 best_alpha_gene = alphas_gene[len(alphas_gene)//2]
+# Prefer alphas with all folds scored
 for a, scores in alpha_fold_scores.items():
-    if scores and np.mean(scores) > best_cv_gene:
+    if len(scores) == n_gene_folds and np.mean(scores) > best_cv_gene:
         best_cv_gene = np.mean(scores)
         best_alpha_gene = a
 
@@ -312,8 +315,8 @@ for n_est in [200, 500]:
                 c = evaluate_cindex(y_train[va], pred)
                 fold_scores.append(c)
                 del rsf
-            except Exception:
-                pass
+            except Exception as e:
+                print(f"  RSF pathway fold failed: {e}")
         if fold_scores:
             mean_c = np.mean(fold_scores)
             if mean_c > best_cv_rsf_path:
@@ -378,7 +381,7 @@ for n_est in [200]:
                 del rsf
                 gc.collect()
             except Exception as e:
-                print(f"  Fold failed: {e}")
+                print(f"  RSF gene fold failed: {e}")
         if fold_scores:
             mean_c = np.mean(fold_scores)
             print(f"  n_est={n_est}, min_leaf={min_leaf}: CV={mean_c:.4f}")
@@ -681,6 +684,12 @@ joblib.dump(coxnet_gene, os.path.join(MODELS, 'gene_coxnet.joblib'))
 joblib.dump(scaler_gene, os.path.join(MODELS, 'gene_scaler.joblib'))
 joblib.dump(rsf_path, os.path.join(MODELS, 'pathway_rsf.joblib'))
 joblib.dump(rsf_gene, os.path.join(MODELS, 'gene_rsf.joblib'))
+joblib.dump({
+    'top_genes': list(top_genes),
+    'clinical_columns': list(X_clin_train.columns),
+    'gene_rsf_columns': list(X_cg_rsf_train.columns),
+    'pathway_rsf_columns': list(X_clin_path_train.columns),
+}, os.path.join(MODELS, 'rsf_feature_metadata.joblib'))
 print("\nAll models saved.")
 
 # Final extended comparison table

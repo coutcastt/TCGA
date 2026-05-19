@@ -11,6 +11,8 @@ DATA_INTERIM = os.path.join(os.path.dirname(__file__), '..', 'data', 'interim')
 
 file_map_df = pd.read_csv(os.path.join(DATA_INTERIM, 'expression_file_map.csv'))
 file_map = dict(zip(file_map_df['file_id'], file_map_df['file_name']))
+if not file_map:
+    raise ValueError("Mapping CSV is empty or malformed: no files to process.")
 print(f'Files to process: {len(file_map)}')
 
 EXPR_DIR = os.path.join(DATA_RAW, 'expression_files')
@@ -43,6 +45,14 @@ for file_id, file_name in tqdm(file_map.items(), desc='Reading'):
         df = pd.read_csv(fpath, sep='\t', comment='#', usecols=[0, 6],
                          names=['gene_id', 'tpm'], header=0)
         df = df[~df['gene_id'].str.startswith('N_')]
+        file_gene_ids = df['gene_id'].values
+        if not np.array_equal(file_gene_ids, gene_ids):
+            if set(file_gene_ids) == set(gene_ids):
+                df = df.set_index('gene_id').reindex(gene_ids).reset_index()
+            else:
+                print(f'Gene mismatch in {file_id}, skipping')
+                errors.append(file_id)
+                continue
         tpm_matrix[:, col_idx] = df['tpm'].values.astype(np.float32)
         valid_file_ids.append(file_id)
         col_idx += 1

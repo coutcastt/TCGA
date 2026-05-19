@@ -43,8 +43,9 @@ def build_os_target(df: pd.DataFrame) -> pd.DataFrame:
     """Add event_os, os_time, age_at_diagnosis_years, stage_numeric."""
     df = df.copy()
 
-    # Event indicator: 1 = dead, 0 = alive/censored
-    df["event_os"] = (df["vital_status"] == "Dead").astype(int)
+    # Event indicator: 1 = dead, 0 = alive; unknown -> NaN
+    status_map = {"Dead": 1, "dead": 1, "Alive": 0, "alive": 0}
+    df["event_os"] = df["vital_status"].map(status_map)
 
     # OS time: days_to_death for dead, days_to_last_follow_up for alive
     df["os_time"] = np.where(

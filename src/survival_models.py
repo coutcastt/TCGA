@@ -1,7 +1,7 @@
 """Survival model training and evaluation utilities."""
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import KFold
+from sklearn.model_selection import StratifiedKFold
 from sklearn.preprocessing import StandardScaler
 from sksurv.linear_model import CoxnetSurvivalAnalysis
 from sksurv.ensemble import RandomSurvivalForest
@@ -31,13 +31,13 @@ def cross_validate_coxnet(X: pd.DataFrame, y: np.ndarray,
                           n_folds: int = 5,
                           random_state: int = 42) -> dict:
     """Cross-validate CoxnetSurvivalAnalysis and return best alpha."""
-    kf = KFold(n_splits=n_folds, shuffle=True, random_state=random_state)
+    skf = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=random_state)
     if alphas is None:
         alphas = np.logspace(-4, 2, 50)
 
     cv_scores = {a: [] for a in alphas}
 
-    for train_idx, val_idx in kf.split(X):
+    for train_idx, val_idx in skf.split(X, y["event"]):
         X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
         y_train, y_val = y[train_idx], y[val_idx]
 
@@ -57,7 +57,8 @@ def cross_validate_coxnet(X: pd.DataFrame, y: np.ndarray,
         )
         try:
             model.fit(X_train_sc, y_train)
-        except Exception:
+        except Exception as e:
+            print(f"  CoxNet CV fold failed: {e}")
             continue
 
         for i, a in enumerate(model.alphas_):
@@ -69,7 +70,13 @@ def cross_validate_coxnet(X: pd.DataFrame, y: np.ndarray,
             except Exception:
                 pass
 
-    mean_scores = {a: np.mean(s) for a, s in cv_scores.items() if len(s) > 0}
+    # Only accept alphas with scores from all folds
+    mean_scores = {a: np.mean(s) for a, s in cv_scores.items()
+                   if len(s) == n_folds}
+    if not mean_scores:
+        # Fallback: accept alphas with any scores
+        mean_scores = {a: np.mean(s) for a, s in cv_scores.items()
+                       if len(s) > 0}
     if not mean_scores:
         return {"best_alpha": alphas[len(alphas) // 2], "cv_scores": {}}
 

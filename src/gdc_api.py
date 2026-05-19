@@ -1,7 +1,11 @@
 """Utilities for querying the GDC API."""
+import io
 import json
 import os
+import tarfile
 import time
+from pathlib import Path
+
 import pandas as pd
 import requests
 from tqdm import tqdm
@@ -67,7 +71,7 @@ def get_rnaseq_file_metadata() -> pd.DataFrame:
     return pd.json_normalize(hits)
 
 
-def get_clinical_data() -> pd.DataFrame:
+def get_clinical_data() -> list[dict]:
     """Get clinical data for TCGA-BRCA cases."""
     filters = {
         "op": "=",
@@ -109,9 +113,16 @@ def download_expression_files(file_ids: list[str], out_dir: str,
                              timeout=300)
         resp.raise_for_status()
 
-        import tarfile
-        import io
-        tar = tarfile.open(fileobj=io.BytesIO(resp.content))
-        tar.extractall(path=out_dir)
-        tar.close()
+        _safe_extract_tar(resp.content, out_dir)
         time.sleep(0.5)
+
+
+def _safe_extract_tar(content: bytes, out_dir: str) -> None:
+    """Extract tar archive with path traversal validation."""
+    out_root = Path(out_dir).resolve()
+    with tarfile.open(fileobj=io.BytesIO(content)) as tar:
+        for member in tar.getmembers():
+            target = (out_root / member.name).resolve()
+            if not str(target).startswith(str(out_root) + os.sep):
+                raise ValueError(f"Unsafe archive path: {member.name}")
+        tar.extractall(path=out_root)

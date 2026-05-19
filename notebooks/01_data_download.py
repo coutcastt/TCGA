@@ -62,6 +62,8 @@ for _, hit in file_meta_raw.iterrows():
         samples = case.get("samples", [])
         if isinstance(samples, float):
             samples = []
+        if isinstance(samples, dict):
+            samples = [samples]
         for sample in samples:
             rows.append({
                 "file_id": file_id,
@@ -106,7 +108,8 @@ print("Saved clinical_raw.json")
 primary_files = file_meta[file_meta["sample_type"] == "Primary Tumor"]
 print(f"Primary Tumor files: {len(primary_files)}")
 
-# If multiple files per case, keep the first one (we'll handle sample selection more carefully in Step 4)
+# If multiple files per case, keep first after deterministic sort
+primary_files = primary_files.sort_values(by=["submitter_id", "file_name"]).reset_index(drop=True)
 primary_files_dedup = primary_files.drop_duplicates(subset=["submitter_id"], keep="first")
 print(f"Unique primary tumor files (one per patient): {len(primary_files_dedup)}")
 

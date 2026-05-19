@@ -6,8 +6,7 @@ from tqdm import tqdm
 
 def read_star_counts_file(filepath: str) -> pd.Series:
     """Read a single STAR - Counts file and return TPM values."""
-    df = pd.read_csv(filepath, sep="\t", comment="#",
-                     header=0, skiprows=[0, 1, 2, 3])
+    df = pd.read_csv(filepath, sep="\t", comment="#", header=0)
     # Columns: gene_id, gene_name, gene_type, unstranded, stranded_first,
     #          stranded_second, tpm_unstranded, fpkm_unstranded, fpkm_uq_unstranded
     df = df.rename(columns={
@@ -15,12 +14,14 @@ def read_star_counts_file(filepath: str) -> pd.Series:
         df.columns[1]: "gene_name",
     })
     # Use tpm_unstranded
-    tpm_col = [c for c in df.columns if "tpm_unstranded" in c.lower()]
+    tpm_col = [c for c in df.columns if c.lower() == "tpm_unstranded"]
     if tpm_col:
         series = df.set_index("gene_id")[tpm_col[0]]
     else:
-        # Fallback: use the 7th column (0-indexed 6) which is typically tpm_unstranded
-        series = df.set_index("gene_id").iloc[:, 5]
+        # Fallback: use the 7th column (0-indexed 6) which is tpm_unstranded
+        if df.shape[1] <= 6:
+            raise ValueError(f"Unexpected STAR format in {filepath}")
+        series = df.set_index("gene_id").iloc[:, 6]
     series.name = "tpm"
     return series
 
@@ -49,6 +50,8 @@ def build_expression_matrix(file_map: dict[str, str],
             valid_ids.append(file_id)
         except Exception as e:
             print(f"Error reading {file_id}: {e}")
+    if not series_list:
+        raise ValueError("No expression files were successfully parsed.")
     expr_matrix = pd.concat(series_list, axis=1)
     return expr_matrix
 

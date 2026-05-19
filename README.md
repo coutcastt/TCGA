@@ -43,7 +43,7 @@ Predicting overall survival in the TCGA-BRCA cohort using clinical features and 
 
 ## Project Structure
 
-```
+```text
 tcga-brca-survival/
 ├── data/
 │   ├── raw/                  # Downloaded GDC files
@@ -114,7 +114,7 @@ tcga-brca-survival/
 
 ## Requirements
 
-```
+```text
 numpy
 pandas
 matplotlib
