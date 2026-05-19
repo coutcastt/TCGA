@@ -2,8 +2,6 @@
 import json
 import os
 import time
-from typing import Any
-
 import pandas as pd
 import requests
 from tqdm import tqdm

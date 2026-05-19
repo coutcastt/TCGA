@@ -72,6 +72,6 @@ pd.DataFrame(list(gene_id_to_name.items()), columns=['gene_id', 'gene_name']).to
 # Checks
 print(f'\nNaN: {np.isnan(tpm_matrix).sum()}')
 print(f'All-zero genes: {(expr_by_id.sum(axis=1) == 0).sum()}')
-print(f'TPM median per sample stats:')
+print('TPM median per sample stats:')
 print(expr_by_id.median(axis=0).describe())
 print('\n--- Expression matrix complete ---')

@@ -16,12 +16,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import seaborn as sns
 from sklearn.model_selection import StratifiedKFold
 from sklearn.preprocessing import StandardScaler
 from sksurv.linear_model import CoxnetSurvivalAnalysis
 from sksurv.ensemble import RandomSurvivalForest
-from sksurv.metrics import concordance_index_censored, integrated_brier_score, cumulative_dynamic_auc
+from sksurv.metrics import integrated_brier_score, cumulative_dynamic_auc
 from sklearn.inspection import permutation_importance
 from lifelines import CoxPHFitter, KaplanMeierFitter
 from lifelines.statistics import logrank_test
@@ -98,7 +97,7 @@ X_clin_path_test = pd.concat([X_clin_test, X_path_test], axis=1)
 X_clin_gene_train = pd.concat([X_clin_train, X_gene_train], axis=1)
 X_clin_gene_test = pd.concat([X_clin_test, X_gene_test], axis=1)
 
-print(f"\nFeature dimensions:")
+print("\nFeature dimensions:")
 print(f"  Clinical-only: {X_clin_train.shape[1]}")
 print(f"  Clinical+Pathway: {X_clin_path_train.shape[1]}")
 print(f"  Clinical+Gene: {X_clin_gene_train.shape[1]}")

@@ -14,7 +14,6 @@ def ssgsea_score(expr_sample: pd.Series, gene_set: set) -> float:
     This is a simplified ssGSEA implementation sufficient for pathway scoring.
     """
     ranked = expr_sample.rank(ascending=True, method="min")
-    n = len(ranked)
     genes_in_set = set(ranked.index) & gene_set
     if len(genes_in_set) == 0:
         return 0.0

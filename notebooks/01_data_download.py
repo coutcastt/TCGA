@@ -18,17 +18,13 @@ import os
 import json
 
 import pandas as pd
-import numpy as np
-import requests
-from tqdm import tqdm
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath("")), "src"))
 sys.path.insert(0, os.path.abspath(os.path.join("..", "src")))
 
 from gdc_api import (
-    query_gdc, get_rnaseq_file_metadata, get_clinical_data,
-    download_expression_files, GDC_FILES_ENDPOINT, GDC_CASES_ENDPOINT,
-    PROJECT_ID,
+    get_rnaseq_file_metadata, get_clinical_data,
+    download_expression_files,
 )
 
 DATA_RAW = os.path.join("..", "data", "raw")
