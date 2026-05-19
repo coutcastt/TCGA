@@ -131,6 +131,10 @@ pyarrow
 ## Reproducibility
 
 ```bash
+# Exact reproducibility (pinned versions used for reported metrics)
+pip install -r requirements-lock.txt
+
+# Or flexible install (compatible version ranges)
 pip install -r requirements.txt
 
 # Step 1-4: Download data and build cohort
