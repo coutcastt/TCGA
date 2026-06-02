@@ -101,20 +101,69 @@ def get_clinical_data() -> list[dict]:
 
 
 def download_expression_files(file_ids: list[str], out_dir: str,
-                              batch_size: int = 50) -> None:
-    """Download expression files from GDC in batches."""
+                              batch_size: int = 50,
+                              max_retries: int = 3) -> None:
+    """Download expression files from GDC in batches with retry logic."""
     os.makedirs(out_dir, exist_ok=True)
     for i in tqdm(range(0, len(file_ids), batch_size),
                   desc="Downloading batches"):
         batch = file_ids[i:i + batch_size]
         payload = {"ids": batch}
-        resp = requests.post(GDC_DATA_ENDPOINT, json=payload,
-                             headers={"Content-Type": "application/json"},
-                             timeout=300)
-        resp.raise_for_status()
 
-        _safe_extract_tar(resp.content, out_dir)
-        time.sleep(0.5)
+        for attempt in range(max_retries):
+            try:
+                resp = requests.post(GDC_DATA_ENDPOINT, json=payload,
+                                     headers={"Content-Type": "application/json"},
+                                     timeout=600, stream=True)
+                resp.raise_for_status()
+                content = resp.content
+
+                if len(batch) == 1:
+                    _save_single_file(content, batch[0], out_dir)
+                else:
+                    _safe_extract_tar(content, out_dir)
+                break
+            except (requests.exceptions.Timeout,
+                    requests.exceptions.ConnectionError,
+                    tarfile.TarError) as e:
+                if attempt < max_retries - 1:
+                    wait = 5 * (attempt + 1)
+                    print(f"\n  Retry {attempt+1}/{max_retries} after error: {e}. "
+                          f"Waiting {wait}s...")
+                    time.sleep(wait)
+                else:
+                    print(f"\n  Failed batch starting at index {i} after "
+                          f"{max_retries} retries: {e}")
+                    raise
+
+        time.sleep(1.0)
+
+
+def _save_single_file(content: bytes, file_id: str, out_dir: str) -> None:
+    """Save a single downloaded file (GDC returns raw content for 1 file)."""
+    out_root = Path(out_dir).resolve()
+    file_dir = out_root / file_id
+    file_dir.mkdir(parents=True, exist_ok=True)
+
+    # Try tar first (GDC sometimes wraps single files too)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(content)) as tar:
+            for member in tar.getmembers():
+                target = (out_root / member.name).resolve()
+                if not str(target).startswith(str(out_root) + os.sep):
+                    raise ValueError(f"Unsafe archive path: {member.name}")
+            tar.extractall(path=out_root)
+            return
+    except (tarfile.TarError, EOFError):
+        pass
+
+    # Raw file - detect filename from header line or use generic name
+    first_line = content[:200].split(b"\n")[0].decode("utf-8", errors="ignore")
+    if "gene_id" in first_line:
+        fname = f"{file_id}.rna_seq.augmented_star_gene_counts.tsv"
+    else:
+        fname = f"{file_id}.dat"
+    (file_dir / fname).write_bytes(content)
 
 
 def _safe_extract_tar(content: bytes, out_dir: str) -> None:
@@ -122,6 +171,8 @@ def _safe_extract_tar(content: bytes, out_dir: str) -> None:
     out_root = Path(out_dir).resolve()
     with tarfile.open(fileobj=io.BytesIO(content)) as tar:
         for member in tar.getmembers():
+            if member.name == "MANIFEST.txt":
+                continue
             target = (out_root / member.name).resolve()
             if not str(target).startswith(str(out_root) + os.sep):
                 raise ValueError(f"Unsafe archive path: {member.name}")
